@@ -1,0 +1,44 @@
+name: Daily Flat Hunt
+
+on:
+  schedule:
+    # GitHub cron is fixed UTC and doesn't shift for daylight saving, so two
+    # entries approximate 07:30 London time year-round:
+    - cron: "30 6 * 3-10 *"   # Mar–Oct  -> 06:30 UTC = 07:30 BST
+    - cron: "30 7 * 11,12,1,2 *"  # Nov–Feb -> 07:30 UTC = 07:30 GMT
+    # Either entry can double-fire near the actual DST changeover dates
+    # (late March / late October) — harmless, the second run just finds
+    # nothing new.
+  workflow_dispatch: {}  # lets you trigger a run manually from the Actions tab
+
+permissions:
+  contents: write  # needed to commit the updated seen_listings.json back
+
+jobs:
+  flat-hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run flat hunt
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DIGEST_TO_EMAIL: ${{ secrets.DIGEST_TO_EMAIL }}
+        run: python flat_hunt.py
+
+      - name: Commit updated seen_listings.json
+        run: |
+          git config user.name "flat-hunt-bot"
+          git config user.email "actions@github.com"
+          git add seen_listings.json
+          git diff --staged --quiet || git commit -m "Update seen listings [skip ci]"
+          git push
